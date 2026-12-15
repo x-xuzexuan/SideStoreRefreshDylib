@@ -7,11 +7,18 @@ on:
 
 jobs:
   build-ios-dylib:
-    runs-on: macos-14
+    runs-on: macos-15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Fetch minimuxer locally (avoids SwiftPM local-dep error)
+        run: |
+          mkdir -p vendor
+          git clone https://github.com/SideStore/minimuxer.git vendor/minimuxer
+          git -C vendor/minimuxer checkout f7799c48a95a09ec4c94a8df58b0a55e0d8bb2bb
+          git -C vendor/minimuxer submodule update --init --recursive
 
       - name: Select Xcode 16
         run: |

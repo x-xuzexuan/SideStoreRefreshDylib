@@ -19,8 +19,7 @@ let package = Package(
             revision: "752d1ef602aa792a432ffa1e71646dc1ecf7363c"
         ),
         .package(
-            url: "https://github.com/SideStore/minimuxer.git",
-            revision: "f7799c48a95a09ec4c94a8df58b0a55e0d8bb2bb"
+            path: "vendor/minimuxer"
         ),
     ],
     targets: [
