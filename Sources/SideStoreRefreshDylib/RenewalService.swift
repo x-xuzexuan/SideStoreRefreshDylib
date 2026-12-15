@@ -152,7 +152,7 @@ final class RenewalService {
             guard let bundleID = request.bundleID ?? Bundle.main.bundleIdentifier else {
                 throw RenewalError.invalidRequest("bundle_id is missing and Bundle.main has none.")
             }
-            guard let teamID = request.teamID ?? keychain.readString("team_id") else {
+            guard let teamID = request.teamID ?? (try keychain.readString("team_id")) else {
                 throw RenewalError.invalidRequest("team_id is missing; log in or pass team_id.")
             }
 
