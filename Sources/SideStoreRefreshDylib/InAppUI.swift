@@ -60,17 +60,18 @@ final class RefreshOverlayManager: NSObject {
             ?? UIApplication.shared.windows.first { $0.isKeyWindow }
     }
 
-    static func topViewController(base: UIViewController? = activeKeyWindow()?.rootViewController) -> UIViewController? {
-        if let nav = base as? UINavigationController {
+    static func topViewController(base: UIViewController? = nil) -> UIViewController? {
+        let root = base ?? activeKeyWindow()?.rootViewController
+        if let nav = root as? UINavigationController {
             return topViewController(base: nav.visibleViewController)
         }
-        if let tab = base as? UITabBarController, let selected = tab.selectedViewController {
+        if let tab = root as? UITabBarController, let selected = tab.selectedViewController {
             return topViewController(base: selected)
         }
-        if let presented = base?.presentedViewController {
+        if let presented = root?.presentedViewController {
             return topViewController(base: presented)
         }
-        return base
+        return root
     }
 }
 

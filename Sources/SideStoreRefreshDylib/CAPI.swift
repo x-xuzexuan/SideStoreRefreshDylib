@@ -1,7 +1,7 @@
 import Foundation
 import SideStoreRefreshLoader
 
-typealias RenewalCallback = @convention(c) (UnsafePointer<CChar>?, UnsafeMutableRawPointer?) -> Void
+public typealias RenewalCallback = @convention(c) (UnsafePointer<CChar>?, UnsafeMutableRawPointer?) -> Void
 
 final class CallbackHub: @unchecked Sendable {
     static let shared = CallbackHub()
