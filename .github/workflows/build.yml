@@ -1,0 +1,64 @@
+name: Build SideStoreRefreshDylib (iOS arm64)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ios-dylib:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 16
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Build SideStoreRefreshDylib for iOS arm64
+        run: |
+          xcodebuild \
+            -scheme SideStoreRefreshDylib \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath .build-ios \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package SideStoreRefreshDylib.dylib
+        run: |
+          mkdir -p dist
+          PRODUCTS_DIR=".build-ios/Build/Products/Release-iphoneos"
+          echo "=== Products in $PRODUCTS_DIR ==="
+          find "$PRODUCTS_DIR" -maxdepth 3
+
+          BIN=$(find "$PRODUCTS_DIR" -type f \( -name "SideStoreRefreshDylib" -o -name "libSideStoreRefreshDylib.dylib" \) | head -n 1)
+          if [ -z "$BIN" ]; then
+            echo "ERROR: Could not find built SideStoreRefreshDylib binary"
+            exit 1
+          fi
+
+          cp "$BIN" dist/SideStoreRefreshDylib.dylib
+          install_name_tool -id "@rpath/SideStoreRefreshDylib.dylib" dist/SideStoreRefreshDylib.dylib
+
+          # Also copy any extra .framework/.dylib dependencies if SwiftPM emitted dynamic frameworks
+          find "$PRODUCTS_DIR/PackageFrameworks" -maxdepth 1 -name "*.framework" ! -name "SideStoreRefreshDylib.framework" -exec cp -R {} dist/ \; 2>/dev/null || true
+
+          file dist/SideStoreRefreshDylib.dylib
+          otool -L dist/SideStoreRefreshDylib.dylib
+
+      - name: Upload SideStoreRefreshDylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SideStoreRefreshDylib-ios-arm64
+          path: dist/
