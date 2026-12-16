@@ -1,0 +1,6 @@
+mixed-port: 7890
+mode: rule
+proxies: []
+proxy-groups: []
+rules:
+  - MATCH,DIRECT
