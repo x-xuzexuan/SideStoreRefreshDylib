@@ -60,9 +60,27 @@ jobs:
 
           # Also copy any extra .framework/.dylib dependencies if SwiftPM emitted dynamic frameworks
           find "$PRODUCTS_DIR/PackageFrameworks" -maxdepth 1 -name "*.framework" ! -name "SideStoreRefreshDylib.framework" -exec cp -R {} dist/ \; 2>/dev/null || true
+          rm -rf dist/OpenSSL.framework/Headers
+
+          # Build tiny Objective-C lazy loader (avoids loading Swift/OpenSSL/Minimuxer at cold launch)
+          SDK_PATH=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang \
+            -arch arm64 \
+            -miphoneos-version-min=15.0 \
+            -isysroot "$SDK_PATH" \
+            -fobjc-arc \
+            -Os \
+            -dynamiclib \
+            -install_name "@rpath/SideStoreRefreshLoader.dylib" \
+            -framework Foundation \
+            -framework UIKit \
+            Sources/SideStoreRefreshLazyLoader/LazyLoader.m \
+            -o dist/SideStoreRefreshLoader.dylib
 
           file dist/SideStoreRefreshDylib.dylib
+          file dist/SideStoreRefreshLoader.dylib
           otool -L dist/SideStoreRefreshDylib.dylib
+          otool -L dist/SideStoreRefreshLoader.dylib
 
       - name: Upload SideStoreRefreshDylib artifact
         uses: actions/upload-artifact@v4

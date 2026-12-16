@@ -10,6 +10,14 @@ public func sidestore_refresh_auto_init() {
     }
 }
 
+@_cdecl("sidestore_refresh_present_panel")
+public func sidestore_refresh_present_panel() {
+    DispatchQueue.main.async {
+        RefreshOverlayManager.shared.install()
+        RefreshOverlayManager.shared.presentPanel()
+    }
+}
+
 @MainActor
 final class RefreshOverlayManager: NSObject {
     static let shared = RefreshOverlayManager()
