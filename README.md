@@ -202,25 +202,20 @@ SideStore 还有完整的 `install`/`resign` 流程，会：
 
 本次提取的是 SideStore **日常 7 天续签实际使用的轻量 refresh 路径**，不是商店安装器。
 
-## Release 产物说明与注入方式
+## Release 产物说明与使用建议
 
-在 [Releases](../../releases) 中提供的三个文件用途各不相同，注入 IPA 时请按以下方式配合使用：
+在 [Releases](../../releases) 中提供的三个文件用途如下：
 
-| 文件 | 大小 | 作用 | 是否注入主二进制 (`LC_LOAD_DYLIB`) |
+| 文件 | 大小 | 作用 | 注入方式 |
 | --- | --- | --- | --- |
-| `SideStoreRefreshLoader.dylib` | 约 68 KB | 轻量懒加载入口（Objective-C），在抖音「设置」顶部添加 **SideStore 续签** 按钮，冷启动不加载核心库 | **是**（唯一需要注入主程序的文件） |
-| `SideStoreRefreshDylib.dylib` | 约 22.8 MB | 续签核心库 + 面板 UI（Swift / SideSign / Minimuxer），点击设置按钮时才按需 `dlopen` 加载 | **否**（仅放入 `Frameworks/`，避免自启动） |
-| `SideStoreRefreshDylib-ios-arm64.zip` | 约 9.9 MB | **完整合集包（推荐下载）**，内含上述两个 `.dylib` 及必需依赖 `OpenSSL.framework` | 解压后按上面规则放入 |
+| `SideStoreRefreshLoader.dylib` | 约 68 KB | 轻量入口加载器（Objective-C），在设置页提供 **SideStore 续签** 按钮 | 注入到主二进制（`LC_LOAD_DYLIB`） |
+| `SideStoreRefreshDylib.dylib` | 约 22.8 MB | 续签核心库 + 面板 UI（Swift / SideSign / Minimuxer） | 放入 `Frameworks/`，由入口按需加载 |
+| `SideStoreRefreshDylib-ios-arm64.zip` | 约 9.9 MB | **完整合集包（推荐下载）**，内含上述两个 `.dylib` 及依赖 `OpenSSL.framework` | 解压后按上表配合使用 |
 
-### 标准注入步骤
+### 签名与启用建议
 
-1. 下载并解压 `SideStoreRefreshDylib-ios-arm64.zip`，得到：
-   - `SideStoreRefreshLoader.dylib`
-   - `SideStoreRefreshDylib.dylib`
-   - `OpenSSL.framework`
-2. 将以上全部文件/文件夹放入目标 IPA 的 `Payload/<AppName>.app/Frameworks/` 目录。
-3. **只将 `@rpath/SideStoreRefreshLoader.dylib` 注入到主二进制的 `LC_LOAD_DYLIB`**（不要把 `SideStoreRefreshDylib.dylib` 写进主二进制，否则会失去懒加载效果并在启动时直接加载）。
-4. 重新签名并安装 IPA；打开 App 进入「设置 → SideStore 续签」，打开总开关即可按需使用。
+* **建议使用 LCSign 签名与启用**：**LCSign** 自带专门的插件管理与启用开关，可直接管理注入与插件启停，配合 `SideStoreRefreshDylib-ios-arm64.zip` 使用更省心。
+* 若使用其他工具手动注入：请将 `SideStoreRefreshLoader.dylib`、`SideStoreRefreshDylib.dylib` 与 `OpenSSL.framework` 一同放入 `Payload/<AppName>.app/Frameworks/`，主程序仅注入 `@rpath/SideStoreRefreshLoader.dylib`，重签安装后进入「设置 → SideStore 续签」开启开关即可使用。
 
 ## 编译
 
