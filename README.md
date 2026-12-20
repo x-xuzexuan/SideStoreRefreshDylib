@@ -208,14 +208,15 @@ SideStore 还有完整的 `install`/`resign` 流程，会：
 
 | 文件 | 大小 | 作用 | 注入方式 |
 | --- | --- | --- | --- |
-| `SideStoreRefreshLoader.dylib` | 约 68 KB | 轻量入口加载器（Objective-C），在设置页提供 **SideStore 续签** 按钮 | 注入到主二进制（`LC_LOAD_DYLIB`） |
+| `SideStoreRefreshLoader.dylib` | 约 68 KB | 通用轻量入口加载器（Objective-C）：任意 iOS App 内**摇一摇**唤起续签面板（抖音内自动保留「设置 → SideStore 续签」原生入口） | 注入到主二进制（`LC_LOAD_DYLIB`） |
 | `SideStoreRefreshDylib.dylib` | 约 22.8 MB | 续签核心库 + 面板 UI（Swift / SideSign / Minimuxer） | 放入 `Frameworks/`，由入口按需加载 |
 | `SideStoreRefreshDylib-ios-arm64.zip` | 约 9.9 MB | **完整合集包（推荐下载）**，内含上述两个 `.dylib` 及依赖 `OpenSSL.framework` | 解压后按上表配合使用 |
 
 ### 签名与启用建议
 
+* **通用适用性**：本动态库不绑定特定 App，自动读取宿主 `Bundle.main.bundleIdentifier`。注入任意 iOS arm64 App 后，**摇一摇手机**即可唤起续签面板；若宿主为抖音，会自动适配到「设置 → SideStore 续签」入口。
 * **建议使用 LCSign 签名与启用**：**LCSign** 自带专门的插件管理与启用开关，可直接管理注入与插件启停，配合 `SideStoreRefreshDylib-ios-arm64.zip` 使用更省心。
-* 若使用其他工具手动注入：请将 `SideStoreRefreshLoader.dylib`、`SideStoreRefreshDylib.dylib` 与 `OpenSSL.framework` 一同放入 `Payload/<AppName>.app/Frameworks/`，主程序仅注入 `@rpath/SideStoreRefreshLoader.dylib`，重签安装后进入「设置 → SideStore 续签」开启开关即可使用。
+* 若使用其他工具手动注入：请将 `SideStoreRefreshLoader.dylib`、`SideStoreRefreshDylib.dylib` 与 `OpenSSL.framework` 一同放入 `Payload/<AppName>.app/Frameworks/`，主程序仅注入 `@rpath/SideStoreRefreshLoader.dylib`，重签安装后摇一摇（抖音内在「设置 → SideStore 续签」）开启开关即可使用。
 
 ## 编译
 

@@ -11,20 +11,146 @@ static NSString *const kSSRItemIdentifier = @"sidestore.refresh.entry";
 static IMP gOrigSectionDataArrayIMP = NULL;
 static void *gDylibHandle = NULL;
 static BOOL gHookInstalled = NO;
+static NSTimeInterval gLastShakeTime = 0;
+
+static UIWindow *ssr_active_key_window(void) {
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        UIWindowScene *ws = (UIWindowScene *)scene;
+        for (UIWindow *w in ws.windows) {
+            if (w.isKeyWindow) return w;
+        }
+    }
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        UIWindowScene *ws = (UIWindowScene *)scene;
+        for (UIWindow *w in ws.windows) {
+            if (!w.isHidden && w.rootViewController) return w;
+        }
+    }
+    return nil;
+}
+
+static UIViewController *ssr_top_view_controller(UIViewController *base) {
+    UIViewController *root = base ?: ssr_active_key_window().rootViewController;
+    if ([root isKindOfClass:[UINavigationController class]]) {
+        return ssr_top_view_controller(((UINavigationController *)root).visibleViewController);
+    }
+    if ([root isKindOfClass:[UITabBarController class]]) {
+        UIViewController *selected = ((UITabBarController *)root).selectedViewController;
+        if (selected) return ssr_top_view_controller(selected);
+    }
+    if (root.presentedViewController) {
+        return ssr_top_view_controller(root.presentedViewController);
+    }
+    return root;
+}
+
+static void *ssr_load_core_dylib(NSString **outError) {
+    if (gDylibHandle) return gDylibHandle;
+
+    NSMutableArray<NSString *> *candidates = [NSMutableArray array];
+    [candidates addObject:@"@rpath/SideStoreRefreshDylib.dylib"];
+    [candidates addObject:@"@executable_path/Frameworks/SideStoreRefreshDylib.dylib"];
+    NSString *fwDir = [NSBundle mainBundle].privateFrameworksPath;
+    if (fwDir.length > 0) {
+        [candidates addObject:[fwDir stringByAppendingPathComponent:@"SideStoreRefreshDylib.dylib"]];
+    }
+    NSString *bundleDir = [NSBundle mainBundle].bundlePath;
+    if (bundleDir.length > 0) {
+        [candidates addObject:[bundleDir stringByAppendingPathComponent:@"SideStoreRefreshDylib.dylib"]];
+    }
+
+    NSString *lastErr = nil;
+    for (NSString *path in candidates) {
+        void *h = dlopen(path.UTF8String, RTLD_NOW);
+        if (h) {
+            gDylibHandle = h;
+            return h;
+        }
+        const char *err = dlerror();
+        if (err) {
+            lastErr = [NSString stringWithUTF8String:err];
+        }
+    }
+    if (outError) {
+        *outError = lastErr ?: @"unknown dlopen error";
+    }
+    return NULL;
+}
 
 static void ssr_open_panel(void) {
-    if (!gDylibHandle) {
-        gDylibHandle = dlopen("@executable_path/Frameworks/SideStoreRefreshDylib.dylib", RTLD_NOW);
-    }
-    if (!gDylibHandle) {
-        const char *err = dlerror();
-        NSLog(@"[SideStoreRefresh] dlopen failed: %s", err ? err : "unknown");
+    NSString *errMsg = nil;
+    void *handle = ssr_load_core_dylib(&errMsg);
+    if (!handle) {
+        NSLog(@"[SideStoreRefresh] dlopen failed: %@", errMsg);
+        UIViewController *topVC = ssr_top_view_controller(nil);
+        if (topVC) {
+            UIAlertController *alert = [UIAlertController
+                alertControllerWithTitle:@"SideStore 续签加载失败"
+                                 message:[NSString stringWithFormat:@"未能加载 SideStoreRefreshDylib.dylib，请确认它与 OpenSSL.framework 已放入 Frameworks/。\n\n%@", errMsg ?: @""]
+                          preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+            [topVC presentViewController:alert animated:YES completion:nil];
+        }
         return;
     }
-    void (*presentFn)(void) = (void (*)(void))dlsym(gDylibHandle, "sidestore_refresh_present_panel");
+    void (*presentFn)(void) = (void (*)(void))dlsym(handle, "sidestore_refresh_present_panel");
     if (presentFn) {
         presentFn();
     }
+}
+
+@interface UIWindow (SSRShakeTrigger)
+- (void)ssr_motionEnded:(UIEventSubtype)motion withEvent:(UIEvent *)event;
+@end
+
+@implementation UIWindow (SSRShakeTrigger)
+
+- (void)ssr_motionEnded:(UIEventSubtype)motion withEvent:(UIEvent *)event {
+    [self ssr_motionEnded:motion withEvent:event];
+    if (motion != UIEventSubtypeMotionShake) return;
+    // Keep Douyin's own shake features untouched when its native Settings entry is installed.
+    if (gHookInstalled) return;
+
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    if (now - gLastShakeTime < 1.2) return;
+    gLastShakeTime = now;
+
+    dispatch_async(dispatch_get_main_queue(), ^{
+        ssr_open_panel();
+    });
+}
+
+@end
+
+static void ssr_install_shake_hook_if_needed(void) {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        Class cls = [UIWindow class];
+        SEL origSel = @selector(motionEnded:withEvent:);
+        SEL swizzledSel = @selector(ssr_motionEnded:withEvent:);
+        Method origMethod = class_getInstanceMethod(cls, origSel);
+        Method swizzledMethod = class_getInstanceMethod(cls, swizzledSel);
+        if (!origMethod || !swizzledMethod) return;
+
+        BOOL didAdd = class_addMethod(
+            cls,
+            origSel,
+            method_getImplementation(swizzledMethod),
+            method_getTypeEncoding(swizzledMethod)
+        );
+        if (didAdd) {
+            class_replaceMethod(
+                cls,
+                swizzledSel,
+                method_getImplementation(origMethod),
+                method_getTypeEncoding(origMethod)
+            );
+        } else {
+            method_exchangeImplementations(origMethod, swizzledMethod);
+        }
+    });
 }
 
 static NSString *ssr_status_detail(void) {
@@ -144,6 +270,7 @@ static void ssr_install_settings_hook_if_needed(void) {
 __attribute__((constructor))
 static void ssr_lazy_loader_init(void) {
     ssr_install_settings_hook_if_needed();
+    ssr_install_shake_hook_if_needed();
     if (!gHookInstalled) {
         [[NSNotificationCenter defaultCenter]
             addObserverForName:UIApplicationDidFinishLaunchingNotification

@@ -30,10 +30,11 @@ final class RefreshOverlayManager: NSObject {
     }
 
     static func activeKeyWindow() -> UIWindow? {
-        UIApplication.shared.connectedScenes
+        let sceneWindows = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
-            .first { $0.isKeyWindow }
+        return sceneWindows.first { $0.isKeyWindow }
+            ?? sceneWindows.first { !$0.isHidden && $0.rootViewController != nil }
             ?? UIApplication.shared.windows.first { $0.isKeyWindow }
     }
 
@@ -190,7 +191,7 @@ private final class RefreshPanelViewController: UIViewController, UIDocumentPick
         titleLabel.textColor = .label
 
         let bundleLabel = UILabel()
-        bundleLabel.text = Bundle.main.bundleIdentifier ?? "com.ss.iphone.ugc.Aweme"
+        bundleLabel.text = Bundle.main.bundleIdentifier ?? "Unknown Bundle ID"
         bundleLabel.font = .systemFont(ofSize: 13, weight: .regular)
         bundleLabel.textColor = .secondaryLabel
 
